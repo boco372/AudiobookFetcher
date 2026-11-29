@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One folder on the server. Tick the circle to select an item (folders are
 /// downloaded with everything inside); tap a folder's name to open it.
-struct BrowseView: View {
+struct BrowseView: View { 
     let dir: URL
     let client: ServerClient
     @Binding var path: [URL]
