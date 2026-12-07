@@ -94,6 +94,12 @@ final class TransferModel: ObservableObject {
         selected[entry.url] = entry
     }
 
+    /// Throw away the size calculation, e.g. because the file-type filter changed.
+    func invalidatePlan() {
+        guard phase != .downloading else { return }
+        selectionChanged()
+    }
+
     private func selectionChanged() {
         planTask?.cancel()
         planTask = nil
@@ -136,14 +142,15 @@ final class TransferModel: ObservableObject {
 
     private func buildPlan(client: ServerClient, local: LocalStore) async {
         do {
-            // 1. Every audio file inside the ticked folders, plus ticked files.
+            // 1. Every matching file inside the ticked folders, plus the files you ticked yourself.
+            let filter = FileFilter.current
             var urls: [URL] = []
             var seen = Set<URL>()
             for entry in selected.values.sorted(by: { $0.url.path < $1.url.path }) {
                 statusText = "Looking through \(entry.name)…"
                 let found: [URL]
                 if entry.isFolder {
-                    found = try await client.audioFiles(under: entry.url)
+                    found = try await client.files(under: entry.url, filter: filter)
                 } else {
                     found = [entry.url]
                 }
@@ -152,7 +159,7 @@ final class TransferModel: ObservableObject {
                 }
             }
             guard !urls.isEmpty else {
-                statusText = "No audio files were found in the selection."
+                statusText = "No matching files were found in the selection."
                 phase = .idle
                 planTask = nil
                 return
@@ -267,7 +274,7 @@ final class TransferModel: ObservableObject {
             }
             do {
                 try await downloader.download(from: file.url, to: destination) { [weak self] fraction in
-                    Task { @MainActor in self?.currentFraction = fraction }
+                    Task { @MainActor [weak self] in self?.currentFraction = fraction }
                 }
                 bytesDone += file.size ?? 0
                 filesDone += 1

@@ -6,7 +6,6 @@ struct ServerClient {
     let root: URL
     private let session: URLSession
 
-    static let audioExtensions: Set<String> = ["mp3", "m4a", "m4b"]
     private static let maxDepth = 8
     private static let hrefPattern = #"href\s*=\s*["']([^"']+)["']"#
 
@@ -40,7 +39,7 @@ struct ServerClient {
 
     // MARK: Listing
 
-    /// The folders and audio files directly inside `dir`.
+    /// The folders and files directly inside `dir` (every type; the screen applies the filter).
     func list(_ dir: URL) async throws -> [RemoteEntry] {
         let (data, response) = try await session.data(from: dir)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -70,7 +69,6 @@ struct ServerClient {
             guard linkPath.hasPrefix(dirPath), linkPath != dirPath else { continue }
             let remainder = linkPath.dropFirst(dirPath.count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             guard !remainder.isEmpty, !remainder.contains("/") else { continue }
-            if !isFolder && !Self.audioExtensions.contains(link.pathExtension.lowercased()) { continue }
 
             entries.append(RemoteEntry(url: link, name: remainder, isFolder: isFolder))
         }
@@ -80,15 +78,15 @@ struct ServerClient {
         }
     }
 
-    /// Every audio file anywhere below `dir`.
-    func audioFiles(under dir: URL, depth: Int = 0) async throws -> [URL] {
+    /// Every file anywhere below `dir` that the filter allows.
+    func files(under dir: URL, filter: FileFilter, depth: Int = 0) async throws -> [URL] {
         try Task.checkCancellation()
         guard depth <= Self.maxDepth else { return [] }
         var result: [URL] = []
         for entry in try await list(dir) {
             if entry.isFolder {
-                result += try await audioFiles(under: entry.url, depth: depth + 1)
-            } else {
+                result += try await files(under: entry.url, filter: filter, depth: depth + 1)
+            } else if filter.allows(entry.url.pathExtension) {
                 result.append(entry.url)
             }
         }

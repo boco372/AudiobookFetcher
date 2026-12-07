@@ -66,7 +66,7 @@ struct ReviewView: View {
         Section("Selected") {
             ForEach(transfer.selected.values.sorted { $0.url.path < $1.url.path }) { entry in
                 Label(client.relativePath(of: entry.url),
-                      systemImage: entry.isFolder ? "folder" : "music.note")
+                      systemImage: entry.isFolder ? "folder" : "doc")
                     .font(.subheadline)
             }
         }
@@ -139,7 +139,7 @@ struct ReviewView: View {
                     .font(.subheadline)
             }
             if local.rootURL == nil {
-                Text("Choose the audiobook folder on the main screen first.")
+                Text("Choose the download folder on the main screen first.")
                     .font(.footnote)
                     .foregroundStyle(.red)
             }

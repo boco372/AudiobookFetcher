@@ -25,6 +25,54 @@ struct PlannedFile: Identifiable {
     var id: URL { url }
 }
 
+/// Which kinds of files to show and download. The choice is remembered until changed.
+enum FileFilter: String, CaseIterable, Identifiable {
+    case all, audio, video, documents, images, archives
+
+    var id: String { rawValue }
+
+    /// Where the picker stores the choice (UserDefaults, via @AppStorage).
+    static let storageKey = "fileFilter"
+
+    /// The filter currently chosen.
+    static var current: FileFilter {
+        FileFilter(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .all
+    }
+
+    var title: String {
+        switch self {
+        case .all: return "All Files"
+        case .audio: return "Audio"
+        case .video: return "Video"
+        case .documents: return "Documents"
+        case .images: return "Images"
+        case .archives: return "Archives"
+        }
+    }
+
+    private var extensions: Set<String> {
+        switch self {
+        case .all:
+            return []
+        case .audio:
+            return ["mp3", "m4a", "m4b", "aac", "wav", "flac", "ogg", "opus", "aiff", "wma"]
+        case .video:
+            return ["mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv"]
+        case .documents:
+            return ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "md", "csv",
+                    "epub", "pages", "numbers", "key"]
+        case .images:
+            return ["jpg", "jpeg", "png", "gif", "heic", "tiff", "bmp", "webp"]
+        case .archives:
+            return ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz"]
+        }
+    }
+
+    func allows(_ fileExtension: String) -> Bool {
+        self == .all || extensions.contains(fileExtension.lowercased())
+    }
+}
+
 func formatBytes(_ bytes: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
 }

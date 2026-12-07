@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// The audiobook folder on the phone (the same folder the player app uses).
+/// The download folder on the phone (for audiobooks, the same folder the player app uses).
 /// Remembers it with a security-scoped bookmark, reports free space and lists contents.
 @MainActor
 final class LocalStore: ObservableObject {
@@ -42,7 +42,7 @@ final class LocalStore: ObservableObject {
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale),
               url.startAccessingSecurityScopedResource() else {
-            errorMessage = "Could not reopen your audiobook folder. Please choose it again."
+            errorMessage = "Could not reopen your download folder. Please choose it again."
             return
         }
         if stale { saveBookmark(for: url) }

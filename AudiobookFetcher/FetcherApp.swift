@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct AudiobookFetcherApp: App {
+struct FileFetcherApp: App {
     @StateObject private var local = LocalStore()
     @StateObject private var transfer = TransferModel()
     @StateObject private var cleanup = CleanupModel()

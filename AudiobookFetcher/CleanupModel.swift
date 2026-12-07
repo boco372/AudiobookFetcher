@@ -32,6 +32,20 @@ final class CleanupModel: ObservableObject {
         }
     }
 
+    func selectAll(_ entries: [LocalEntry]) {
+        for entry in entries where !selection.contains(entry.url) && !isCovered(entry) {
+            if entry.isFolder {
+                let prefix = entry.url.path + "/"
+                selection = selection.filter { !$0.path.hasPrefix(prefix) }
+            }
+            selection.insert(entry.url)
+        }
+    }
+
+    func deselectAll(_ entries: [LocalEntry]) {
+        for entry in entries { selection.remove(entry.url) }
+    }
+
     func loadSize(of url: URL) async {
         if sizes[url] != nil { return }
         let size = await sizer.size(of: url)

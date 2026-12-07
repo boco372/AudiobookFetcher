@@ -8,6 +8,8 @@ struct ContentView: View {
     @AppStorage("serverAddress") private var address = "http://192.168.1.15:8080/audiobooks/"
     @State private var path: [URL] = []
     @State private var pickingFolder = false
+    @State private var showingStorage = false
+    @AppStorage(FileFilter.storageKey) private var filterRaw = FileFilter.all.rawValue
 
     private var client: ServerClient? { ServerClient(address: address) }
 
@@ -22,7 +24,7 @@ struct ContentView: View {
                 } header: {
                     Text("Server folder")
                 } footer: {
-                    Text("The server folder that contains your Author folders.")
+                    Text("The web address of the folder to browse, for example http://192.168.1.15:8080/files/")
                 }
 
                 Section {
@@ -34,9 +36,21 @@ struct ContentView: View {
                         pickingFolder = true
                     }
                 } header: {
-                    Text("Audiobook folder on this phone")
+                    Text("Download folder on this phone")
                 } footer: {
-                    Text("Choose the same folder you use in the audiobook player.")
+                    Text("Downloads are saved here, in the same folder layout as the server. For audiobooks, choose the folder your player uses.")
+                }
+
+                Section {
+                    Picker("Show", selection: $filterRaw) {
+                        ForEach(FileFilter.allCases) { option in
+                            Text(option.title).tag(option.rawValue)
+                        }
+                    }
+                } header: {
+                    Text("File types")
+                } footer: {
+                    Text("Only these files are shown, and only these are downloaded from folders you tick. Your choice is remembered until you change it.")
                 }
 
                 Section {
@@ -46,6 +60,17 @@ struct ContentView: View {
                         Label("Browse Server", systemImage: "network")
                     }
                     .disabled(client == nil || local.rootURL == nil)
+                }
+
+                Section {
+                    Button {
+                        showingStorage = true
+                    } label: {
+                        Label("Manage Phone Storage", systemImage: "internaldrive")
+                    }
+                    .disabled(local.rootURL == nil)
+                } footer: {
+                    Text("See how much space each book takes and delete what you no longer need.")
                 }
 
                 if !transfer.selected.isEmpty {
@@ -60,7 +85,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("Audiobook Fetcher")
+            .navigationTitle("File Fetcher")
             .navigationDestination(for: URL.self) { url in
                 if let client {
                     BrowseView(dir: url, client: client, path: $path, isRoot: url == client.root)
@@ -74,11 +99,20 @@ struct ContentView: View {
                 path = []
             }
         }
+        .onChange(of: filterRaw) {
+            transfer.invalidatePlan()
+        }
         .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url): local.setRoot(url)
             case .failure(let error): local.errorMessage = error.localizedDescription
             }
+        }
+        .sheet(isPresented: $showingStorage, onDismiss: {
+            local.refreshFreeSpace()
+            transfer.recheckLocal(local)
+        }) {
+            CleanupView()
         }
         .sheet(isPresented: $transfer.showingReview) {
             if let client {

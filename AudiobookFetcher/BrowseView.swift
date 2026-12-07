@@ -2,17 +2,26 @@ import SwiftUI
 
 /// One folder on the server. Tick the circle to select an item (folders are
 /// downloaded with everything inside); tap a folder's name to open it.
-struct BrowseView: View { 
+struct BrowseView: View {
     let dir: URL
     let client: ServerClient
     @Binding var path: [URL]
     let isRoot: Bool
 
-    @EnvironmentObject var transfer: TransferModel 
+    @EnvironmentObject var transfer: TransferModel
 
     @State private var entries: [RemoteEntry] = []
     @State private var loaded = false
     @State private var errorText: String?
+    /// The file-type filter is remembered until you change it (shared with the main screen).
+    @AppStorage(FileFilter.storageKey) private var filterRaw = FileFilter.all.rawValue
+
+    private var filter: FileFilter { FileFilter(rawValue: filterRaw) ?? .all }
+
+    /// Folders always show; files show if the filter allows their type.
+    private var visibleEntries: [RemoteEntry] {
+        entries.filter { $0.isFolder || filter.allows($0.url.pathExtension) }
+    }
 
     var body: some View {
         List {
@@ -21,11 +30,11 @@ struct BrowseView: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
                 Button("Try Again") { Task { await load(force: true) } }
-            } else if loaded && entries.isEmpty {
-                Text("No folders or audio files here.")
+            } else if loaded && visibleEntries.isEmpty {
+                Text(filter == .all ? "Nothing here." : "No folders or \(filter.title.lowercased()) files here.")
                     .foregroundStyle(.secondary)
             }
-            ForEach(entries) { entry in
+            ForEach(visibleEntries) { entry in
                 row(entry)
             }
         }
@@ -35,19 +44,35 @@ struct BrowseView: View {
         .navigationTitle(isRoot ? "Server" : dir.lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Show", selection: $filterRaw) {
+                        ForEach(FileFilter.allCases) { option in
+                            Text(option.title).tag(option.rawValue)
+                        }
+                    }
+                } label: {
+                    Image(systemName: filter == .all
+                          ? "line.3.horizontal.decrease.circle"
+                          : "line.3.horizontal.decrease.circle.fill")
+                }
+
                 Menu {
                     Button("Select Everything Here", systemImage: "checkmark.circle") {
-                        transfer.selectAll(entries)
+                        transfer.selectAll(visibleEntries)
                     }
                     Button("Deselect Everything Here", systemImage: "circle") {
-                        transfer.deselectAll(entries)
+                        transfer.deselectAll(visibleEntries)
                     }
                 } label: {
                     Image(systemName: "checklist")
                 }
-                .disabled(entries.isEmpty)
+                .disabled(visibleEntries.isEmpty)
             }
+        }
+        .onChange(of: filterRaw) {
+            // A different filter changes what a folder download would include.
+            transfer.invalidatePlan()
         }
         .safeAreaInset(edge: .bottom) { reviewBar }
         .task { await load(force: false) }
@@ -87,7 +112,7 @@ struct BrowseView: View {
                 .foregroundStyle(.primary)
             } else {
                 HStack {
-                    Image(systemName: "music.note")
+                    Image(systemName: FileFilter.audio.allows(entry.url.pathExtension) ? "music.note" : "doc")
                     Text(entry.name)
                     Spacer()
                 }

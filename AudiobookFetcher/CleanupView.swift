@@ -34,6 +34,15 @@ struct LocalBrowseView: View {
     @State private var entries: [LocalEntry] = []
     @State private var confirming = false
     @State private var errorText: String?
+    @AppStorage("sortBySize") private var sortBySize = false
+
+    /// Name order, or biggest first when "Largest First" is switched on.
+    private var sortedEntries: [LocalEntry] {
+        guard sortBySize else { return entries }
+        return entries.sorted { a, b in
+            (cleanup.sizes[a.url] ?? -1) > (cleanup.sizes[b.url] ?? -1)
+        }
+    }
 
     var body: some View {
         List {
@@ -43,7 +52,7 @@ struct LocalBrowseView: View {
             if entries.isEmpty {
                 Text("This folder is empty.").foregroundStyle(.secondary)
             }
-            ForEach(entries) { entry in
+            ForEach(sortedEntries) { entry in
                 row(entry)
             }
         }
@@ -51,12 +60,23 @@ struct LocalBrowseView: View {
         .navigationTitle(isRoot ? "On This Phone" : dir.lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Toggle("Largest First", isOn: $sortBySize)
+                    Button("Select Everything Here", systemImage: "checkmark.circle") {
+                        cleanup.selectAll(entries)
+                    }
+                    Button("Deselect Everything Here", systemImage: "circle") {
+                        cleanup.deselectAll(entries)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
                 Button("Done") { onClose() }
             }
         }
         .safeAreaInset(edge: .bottom) { bottomBar }
-        .confirmationDialog("Delete \(cleanup.selection.count) selected items?",
+        .confirmationDialog(deleteTitle,
                             isPresented: $confirming,
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) { performDelete() }
@@ -129,18 +149,47 @@ struct LocalBrowseView: View {
 
     // MARK: Bottom bar
 
+    private var deleteTitle: String {
+        let count = cleanup.selection.count
+        let noun = count == 1 ? "item" : "items"
+        guard cleanup.selectedSizesKnown else { return "Delete \(count) \(noun)?" }
+        return "Delete \(count) \(noun) (\(formatBytes(cleanup.selectedBytes)))?"
+    }
+
     private var summary: String {
-        let free = "Free now: \(formatBytes(local.freeBytes)). "
-        let short = transfer.shortfall(freeBytes: local.freeBytes)
-        if short == 0 { return free + "There is enough space for the download." }
-        let missing = formatBytes(short)
-        if cleanup.selection.isEmpty { return free + "Free up at least \(missing) more." }
-        guard cleanup.selectedSizesKnown else { return free + "Calculating sizes…" }
-        let selectedBytes = cleanup.selectedBytes
-        if selectedBytes >= short {
-            return free + "Selected \(formatBytes(selectedBytes)), enough once deleted."
+        // Line 1: free space, size of this folder, size of what is selected.
+        var parts = ["Free now: \(formatBytes(local.freeBytes))"]
+        if !entries.isEmpty, entries.allSatisfy({ cleanup.sizes[$0.url] != nil }) {
+            let total = entries.reduce(Int64(0)) { $0 + (cleanup.sizes[$1.url] ?? 0) }
+            parts.append("This folder: \(formatBytes(total))")
         }
-        return free + "Selected \(formatBytes(selectedBytes)), still need \(formatBytes(short - selectedBytes)) more."
+        if !cleanup.selection.isEmpty {
+            if cleanup.selectedSizesKnown {
+                parts.append("Selected: \(formatBytes(cleanup.selectedBytes))")
+            } else {
+                parts.append("Calculating sizes…")
+            }
+        }
+        var text = parts.joined(separator: " · ")
+
+        // Line 2: only when a download is waiting for more space.
+        let short = transfer.shortfall(freeBytes: local.freeBytes)
+        if transfer.neededBytes > 0, short > 0 {
+            let missing = formatBytes(short)
+            if cleanup.selection.isEmpty {
+                text += "\nTo fit the download, free up at least \(missing) more."
+            } else if cleanup.selectedSizesKnown {
+                let selectedBytes = cleanup.selectedBytes
+                if selectedBytes >= short {
+                    text += "\nEnough once deleted for the download to fit."
+                } else {
+                    text += "\nStill need \(formatBytes(short - selectedBytes)) more for the download."
+                }
+            }
+        } else if transfer.neededBytes > 0 {
+            text += "\nThere is enough space for the download."
+        }
+        return text
     }
 
     private var bottomBar: some View {
@@ -152,7 +201,10 @@ struct LocalBrowseView: View {
                 Button(role: .destructive) {
                     confirming = true
                 } label: {
-                    Label("Delete \(cleanup.selection.count) Selected", systemImage: "trash")
+                    Label(cleanup.selectedSizesKnown
+                          ? "Delete \(cleanup.selection.count) Selected (\(formatBytes(cleanup.selectedBytes)))"
+                          : "Delete \(cleanup.selection.count) Selected",
+                          systemImage: "trash")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
