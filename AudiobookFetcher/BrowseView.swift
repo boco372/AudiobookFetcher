@@ -8,7 +8,7 @@ struct BrowseView: View {
     @Binding var path: [URL]
     let isRoot: Bool
 
-    @EnvironmentObject var transfer: TransferModel
+    @EnvironmentObject var transfer: TransferModel 
 
     @State private var entries: [RemoteEntry] = []
     @State private var loaded = false
